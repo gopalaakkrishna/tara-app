@@ -10,6 +10,7 @@ import {HOURLY_POLL_MS,readHourlyPolicy,normalizeHourlyMarkets,assessHourlyPick,
   hourlyProposal,revalidateHourlyProposal,hourlyRecordGuard,inspectHourlySettlement,estimateHourlyVolBps,recordHourlyBlocker,readHourlyBlockerSummary} from './hourlyDecision.js';
 import {loadSportsBoard,sportsSettlementStatus,sportsFreshnessStatus,sportsPaperSettlementStatus} from './sportsData.js';
 import {gradeWeatherPick,mergeWeatherRecords} from './weatherRecord.js';
+import {fetchOpenMeteoEnsemble,blendWeatherForecast} from './weatherEnsemble.js';
 import {primaryShadowView} from './primaryShadow.js';
 import {persistCallCaches,updateIndexedRecord,mergeDurableCallArchive} from './callStorage.js';
 import {lifecycleAuditState} from './lifecycleAudit.js';
@@ -5691,8 +5692,8 @@ const evaluateTradeTimingV1=(inputs)=>{
 const BASELINE_VERSION='2026.09.11-v13.4.349-real-gates-in-runentry';
 // Production build marker — bump this on every shipped code change. This is the
 // version shown in the UI, crash reports, peer-build checks, and new trade rows.
-const TARA_BUILD_VERSION='2026.12.30-v14.8.2-btc15m-edge-diagnostics';
-const TARA_VERSION_DISPLAY='TARA 14.8.2';
+const TARA_BUILD_VERSION='2026.12.30-v14.8.3-weather-ensemble';
+const TARA_VERSION_DISPLAY='TARA 14.8.3';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // V10.4.0 — CALIBRATION TABLES (regime × direction × conviction-band)
@@ -28917,9 +28918,11 @@ const _wxScan=async(city)=>{
       // sigma: widest before peak heating (~4pm local), tightening after.
       const hour=_wxLocalParts(city.tz,new Date()).hour;
       const toPeak=16-hour;
-      const sigma=toPeak>0?Math.min(4,1.2+0.3*toPeak):Math.max(0.6,1.2+0.2*toPeak);
-
-      const mu=fc!=null?fc:(runMax!=null?runMax:null);
+      const baseSigma=toPeak>0?Math.min(4,1.2+0.3*toPeak):Math.max(0.6,1.2+0.2*toPeak);
+      const ensemble=await fetchOpenMeteoEnsemble(city,todayLocal);
+      const _blended=blendWeatherForecast({nwsFc:fc,ensemble,baseSigma});
+      const sigma=_blended.sigma;
+      const mu=_blended.mu!=null?_blended.mu:(runMax!=null?runMax:null);
 
       // V13.4.217: READINESS GATE — the honest answer to "when does this model
       //   know anything the market doesn't?"
@@ -29048,7 +29051,7 @@ const _wxScan=async(city)=>{
                   ||null;
       if(conflict)rows.forEach(r=>{r.best=null;});
 
-      return{ok:true,city,rows,fc,runMax,runMaxFloor,obsN,obsAt,hourLocal:hour,
+      return{ok:true,city,rows,fc,ensemble,ensembleSources:_blended.sources,ensembleSpreadF:_blended.spreadF,runMax,runMaxFloor,obsN,obsAt,hourLocal:hour,
         sigma:Math.round(sigma*100)/100,ready,biting,fcClosed,via:mk.via,wholeC,
         ladderDay:_today,otherDayRows:_otherDays,
         conflict:conflict?{sub:conflict.sub,bid:conflict.bid,model:conflict.dead?null:conflict.p}:null};
@@ -51026,7 +51029,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
             <span className="tara-brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 1.5 18.8 13.2 30.5 16 18.8 18.8 16 30.5 13.2 18.8 1.5 16 13.2 13.2Z"/></svg></span>
             <div className="tara-brand-copy">
               <h1 className="text-base sm:text-lg font-serif tracking-tight text-white">TARA</h1>
-              <small>DECISION ENGINE · V14.8.2</small>
+              <small>DECISION ENGINE · V14.8.3</small>
             </div>
             {/* V13.4.299: was a green-filled, green-bordered chip with a pulsing
                 green dot. The build number is not an outcome, so under the
