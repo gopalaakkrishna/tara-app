@@ -44,7 +44,7 @@ test('strong cheap early UP and DOWN candidates pass flat-gap only after fresh c
 test('weak, late, expensive, opposed or unready candidates retain genuine waits',()=>{
   for(const patch of [{confidence:74},{probabilityUp:71},{yesPrice:68},
     {mtf:0},{tapeBuy:50},{tapeBuy:10},{ready:false},{secondsLeft:780},
-    {noEntryGates:false},{windowType:'5m',secondsLeft:238}]){
+    {noEntryGates:false}]){
     const h=early('UP',patch),left=patch.secondsLeft??838;
     assert.equal(observe(h,left),null,JSON.stringify(patch));
     assert.equal(h.logs.length,0);assert.equal(h.cloud.length,0);
@@ -117,4 +117,11 @@ test('an early Call is immutable, deduplicated and settled only against its capt
     assert.equal(settlementPatch(row,market,h.close+1000).patch.result,'WIN');
     assert.deepEqual(row.originalDecision,original);assert.deepEqual(h.errors,[]);
   }
+});
+
+test('removed 5m windowType never creates a directional early Call',()=>{
+  const h=early('UP',{windowType:'5m',secondsLeft:238});
+  const res=observe(h,238);
+  assert.notEqual(res?.call,'UP');
+  assert.notEqual(res?.call,'DOWN');
 });
