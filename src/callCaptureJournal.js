@@ -28,7 +28,7 @@ export function recoverCapturedCalls(entries,storage,now=Date.now()) {
   const combined=recovered.length?[...entries,...recovered].sort((a,b)=>(a.id||0)-(b.id||0)):entries;
   // Applies only to genuinely captured closed sit-outs; directional results stay
   // pending for the normal exact-ticker official settlement worker.
-  return ['15m','5m'].reduce((rows,windowType)=>finalizeClosedSitouts(rows,{now,asset:'BTC',windowType}),combined);
+  return finalizeClosedSitouts(combined,{now,asset:'BTC',windowType:'15m'});
 }
 
 export function acknowledgeCapturedCalls(storage,entries) {

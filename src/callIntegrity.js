@@ -9,14 +9,14 @@ export const isDirection = value => value === 'UP' || value === 'DOWN';
 export const callDirection = entry => entry?.dir ?? entry?.call ?? entry?.direction ?? null;
 export const callKey = entry => `${entry?.asset || 'BTC'}|${entry?.windowType || '15m'}|${entry?.windowId || entry?.wid || entry?.id || ''}`;
 export const windowCloseMs = windowId => {
-  const match = /^(5m|15m|1h)-(.+)$/.exec(windowId || '');
-  return match ? Date.parse(match[2]) + ({'5m':300000,'15m':900000,'1h':3600000}[match[1]]) : NaN;
+  const match = /^(15m|1h)-(.+)$/.exec(windowId || '');
+  return match ? Date.parse(match[2]) + ({'15m':900000,'1h':3600000}[match[1]]) : NaN;
 };
 
 export function inspectDecisionQuote(quote, {windowId, asset = 'BTC', now = Date.now(), maxAgeMs = 30000, ticker} = {}) {
   const bid = finiteNumber(quote?.bid), ask = finiteNumber(quote?.ask), at = finiteNumber(quote?.at);
   if (!quote?.ticker || (ticker && quote.ticker !== ticker)) return {ok:false, reason:'market-mismatch'};
-  const series = `${asset}${windowId?.startsWith('5m-') ? '5M' : '15M'}`;
+  const series = `${asset}15M`;
   if (!quote.ticker.startsWith(`KX${series}-`)) return {ok:false, reason:'market-mismatch'};
   const close = Date.parse(quote.closeTime || '');
   if (!Number.isFinite(close) || Math.abs(close - windowCloseMs(windowId)) > 1000) return {ok:false, reason:'window-mismatch'};
@@ -118,7 +118,7 @@ export function settlementPatch(entry, market, now = Date.now()) {
   const expectedTicker = entry.originalDecision?.marketTicker || entry.marketTicker;
   const strike = finiteNumber(entry.originalDecision?.strike ?? entry.strikeAtLock ?? entry.strike);
   const actualStrike = finiteNumber(market?.floor_strike);
-  const series = `KX${entry.asset || 'BTC'}${entry.windowType === '5m' ? '5M' : '15M'}-`;
+  const series = `KX${entry.asset || 'BTC'}15M-`;
   if (!market?.ticker?.startsWith(series) || !Number.isFinite(close) || Math.abs(close-windowCloseMs(entry.windowId)) > 1000) return {ok:false, reason:'market-identity-mismatch'};
   if (expectedTicker && expectedTicker !== market.ticker) return {ok:false, reason:'ticker-mismatch'};
   // Legacy rows must prove strike identity as well as time; never relabel a different contract.

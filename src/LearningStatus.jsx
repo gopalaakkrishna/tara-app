@@ -1,7 +1,7 @@
 import React from 'react';
 import './learning.css';
 import {LEARNING_PROFILES} from './learningTrainer.js';
-const names={BTC_15m:'BTC · 15 minutes',BTC_5m:'BTC · 5 minutes',BTC_hourly:'BTC · hourly',Sports:'Sports',Weather_paper:'Weather · paper',Weather_live:'Weather · live'};
+const names={BTC_15m:'BTC · 15 minutes',BTC_hourly:'BTC · hourly',Sports:'Sports',Weather_paper:'Weather · paper',Weather_live:'Weather · live'};
 const pct=n=>Number.isFinite(n)?`${(n*100).toFixed(1)}%`:'Not measured';
 export function LearningStatus({learning}){
   const r=learning?.registry;

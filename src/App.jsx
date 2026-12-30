@@ -2708,7 +2708,7 @@ if(typeof window!=='undefined'){
         _displayTable[r][c]=cell?_wrCell(cell.wins,cell.n,minN):{label:'·',n:0,dim:true};
       });
     });
-    const _orderedRows=['15m','5m'].filter(r=>rows.includes(r)).concat(rows.filter(r=>r!=='15m'&&r!=='5m'));
+    const _orderedRows=['15m'].filter(r=>rows.includes(r)).concat(rows.filter(r=>r!=='15m'));
     const _tierTotals={};
     cols.forEach(c=>{_tierTotals[c]=rows.reduce((sum,r)=>sum+(table[r]?.[c]?.n||0),0);});
     const _orderedCols=cols.slice().sort((a,b)=>_tierTotals[b]-_tierTotals[a]);
@@ -5691,8 +5691,8 @@ const evaluateTradeTimingV1=(inputs)=>{
 const BASELINE_VERSION='2026.09.11-v13.4.349-real-gates-in-runentry';
 // Production build marker — bump this on every shipped code change. This is the
 // version shown in the UI, crash reports, peer-build checks, and new trade rows.
-const TARA_BUILD_VERSION='2026.11.26-v14.7.17-own-api-routes';
-const TARA_VERSION_DISPLAY='TARA 14.7.17';
+const TARA_BUILD_VERSION='2026.12.30-v14.8.0-no-5m-market';
+const TARA_VERSION_DISPLAY='TARA 14.8.0';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // V10.4.0 — CALIBRATION TABLES (regime × direction × conviction-band)
@@ -6561,7 +6561,7 @@ function T2Stamp({code}){return(<span style={{position:'absolute',top:'8px',righ
 //   the new architecture (Tara's Call is the only thing that scores; general prediction is
 //   informational only), we start the new tracking from zero. The seed trades remain for
 //   weight calibration, but no synthetic baseline scorecard.
-const BASELINE_RECORD={'15m':{wins:0,losses:0},'5m':{wins:0,losses:0}};
+const BASELINE_RECORD={'15m':{wins:0,losses:0}};
 
 // V4.6 FRESH START: Per user request — full reset, no baked-in seed data.
 const SEED_TRADES=[];
@@ -19104,7 +19104,7 @@ function TaraCallCard({taraCall,taraScorecards,taraCallLog,windowType,timeState,
             strikePrice:analysis?.targetMargin,
             atrBps:analysis?.atrBps,
             timeRemainingSec:timeState?.totalSecondsRemaining||((timeState?.minsRemaining||0)*60+(timeState?.secsRemaining||0)),
-            totalWindowSec:windowType==='5m'?300:900,
+            totalWindowSec:900,
           }),
         ]):null}
 
@@ -19315,7 +19315,7 @@ function BestPracticesModal({open,onClose}){
       // 9. Common pitfalls
       _section('Common pitfalls',[
         _row('×','rgb(232,69,94)','Trading every window',
-          `You don't need to trade every 5 or 15 minutes. Most of your edge concentrates in your top 4-6 hours of the day. Skipping low-quality windows is profitable, not lazy.`),
+          `You don't need to trade every 15 minutes. Most of your edge concentrates in your top 4-6 hours of the day. Skipping low-quality windows is profitable, not lazy.`),
         _row('×','rgb(232,69,94)','Ignoring the edge bucket',
           `If TIGHT and LATE buckets show <50% WR in your performance card, those trades are net-negative. Filtering them out is the highest-impact change you can make.`),
         _row('×','rgb(232,69,94)','Forcing a direction',
@@ -23695,7 +23695,7 @@ const TaraMemoryStrip=React.memo(function TaraMemoryStrip({taraCallLog,windowTyp
   const _fmtDate=(ms)=>_fmtDateTz(ms,timeFormat,{month:'short',day:'numeric'});
   return React.createElement(React.Fragment,null,
     fullPage&&React.createElement('div',{className:'tara-memory-periods','aria-label':'Memory ledger'},
-      [['calls',`${windowType==='5m'?'5':'15'}-minute Calls`],['hourly','Hourly picks']].map(([key,label])=>
+      [['calls','15-minute Calls'],['hourly','Hourly picks']].map(([key,label])=>
         React.createElement('button',{key,type:'button',onClick:()=>setMemoryPeriod(key),'aria-pressed':memoryPeriod===key},label)),
       memoryPeriod==='calls'&&React.createElement(RecordVersionFilter,{entries:allWindowEntries,value:versionFilter,onChange:setVersionFilter})),
     (!fullPage||memoryPeriod==='calls')&&React.createElement('div',{className:fullPage?'tara-memory-page':'border-t border-[#24242E] pt-2.5 mt-2.5'},
@@ -23995,7 +23995,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
     let arr=[...taraCallLog].reverse();
     arr=arr.filter(e=>e&&e.result!=='MISSED'&&!e._missedWhileBackgrounded);/*V13.4.56: hide missed/backgrounded windows from the log display*/
     if(assetFilter==='BTC')arr=arr.filter(e=>(e.asset||'BTC')==='BTC');
-    if(filter==='15m'||filter==='5m')arr=arr.filter(e=>e.windowType===filter);
+    if(filter==='15m')arr=arr.filter(e=>e.windowType===filter);
     else if(filter==='wins')arr=arr.filter(e=>e.result==='WIN');
     else if(filter==='losses')arr=arr.filter(e=>e.result==='LOSS');
     else if(filter==='sitouts')arr=arr.filter(e=>e.result==='SITOUT');
@@ -24010,7 +24010,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
     //   that taraScorecards excludes — causing BTC/ETH mismatch between Memory and lock card.
     let arr=taraCallLog;
     if(assetFilter==='BTC')arr=arr.filter(e=>(e.asset||'BTC')==='BTC');
-    if(filter==='15m'||filter==='5m')arr=arr.filter(e=>e.windowType===filter);
+    if(filter==='15m')arr=arr.filter(e=>e.windowType===filter);
     return {
       total:arr.length,
       wins:arr.filter(e=>_isRealTrade(e)&&e.result==='WIN').length,
@@ -24204,7 +24204,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
                 //   windows we do fetch. Build the set of incomplete window-close
                 //   buckets (mirroring the matcher's bucket key) and only fetch tickers
                 //   whose settled_time lands in (or adjacent to) an incomplete bucket.
-                const _winMsFor=(wt)=>wt==='5m'?300000:900000;
+                const _winMsFor=()=>900000;
                 const _incompleteBuckets=new Set();
                 for(const e of taraCallLog){
                   if(!e||!e.id)continue;
@@ -24228,7 +24228,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
                 }
                 _diag.incompleteBuckets=_incompleteBuckets.size;
                 const _settleBucketKey=(s)=>{
-                  const wt=/15M/.test(s.ticker||'')?'15m':'5m';
+                  const wt='15m';
                   const wm=_winMsFor(wt);
                   const st=new Date(s.settled_time||0).getTime();
                   return wt+'|'+(Math.round(st/wm)*wm);
@@ -24260,7 +24260,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
                       expiration_value:expirationValue,
                       result:mk.result,
                       strike_type:mk.strike_type,
-                      windowType:/15M/.test(ticker)?'15m':'5m',
+                      windowType:'15m',
                     });
                     _diag.marketsTotal++;
                   }));
@@ -24273,7 +24273,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
                 const _coveredBuckets=new Set();
                 for(const [,mk] of _marketByTicker){
                   if(!mk.close_time)continue;
-                  const wm=mk.windowType==='5m'?300000:900000;
+                  const wm=900000;
                   _coveredBuckets.add(mk.windowType+'|'+(Math.round(mk.close_time/wm)*wm));
                 }
                 let _uncoveredIncomplete=0;
@@ -24282,7 +24282,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
                 const _runPathB=_hasAuth&&_incompleteBuckets.size>0&&_uncoveredIncomplete>0;
                 _diag.pathBRan=_runPathB;
                 if(_runPathB){
-                  for(const _series of ['KXBTC15M','KXBTC5M']){
+                  for(const _series of ['KXBTC15M']){
                     let _mcursor=null;
                     for(let _p=0;_p<30;_p++){
                       const _path=`/markets?series_ticker=${_series}&status=settled&limit=200${_mcursor?`&cursor=${encodeURIComponent(_mcursor)}`:''}`;
@@ -24307,7 +24307,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
                             expiration_value:ev2,
                             result:mk.result,
                             strike_type:mk.strike_type,
-                            windowType:_series==='KXBTC15M'?'15m':'5m',
+                            windowType:'15m',
                           });
                           _diag.marketsTotal++;
                         }
@@ -24334,7 +24334,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
                     expiration_value:mk.expiration_value,
                     result:mk.result||(settlementsMap.get(ticker)?.market_result)||null,
                     settled_time:(settlementsMap.get(ticker)?.settled_time)||null,
-                    windowType:mk.windowType||(/15M/.test(ticker)?'15m':'5m'),
+                    windowType:mk.windowType||'15m',
                   });
                 }
                 _settledMarkets.sort((a,b)=>a.closeMs-b.closeMs);
@@ -24373,7 +24373,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
                 // Index settled markets by their exact window-close bucket for O(1) exact match
                 const _marketByCloseBucket=new Map();
                 for(const m of _settledMarkets){
-                  const _mWinMs=m.windowType==='5m'?300000:900000;
+                  const _mWinMs=900000;
                   const _bucket=Math.round(m.closeMs/_mWinMs)*_mWinMs;
                   const _bkey=m.windowType+'|'+_bucket;
                   const _ex=_marketByCloseBucket.get(_bkey);
@@ -24385,7 +24385,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
                   if(!e||!e.id)continue;
                   if(e.betAmt==null)continue; // V13.4.43: only committed call locks, not engine predictor reads
                   if(e.dir!=='UP'&&e.dir!=='DOWN')continue;
-                  const _winMs=(e.windowType||'15m')==='5m'?300000:900000;
+                  const _winMs=900000;
                   // Prefer windowId-derived close (exact bucket); fall back to ceil(id)
                   let _expectedClose=null;
                   if(typeof e.windowId==='string'&&e.windowId.includes('-')){
@@ -24515,7 +24515,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
                 for(const e of taraCallLog){
                   if(!e||!e.id)continue;
                   if(e.dir!=='SIT_OUT')continue;
-                  const _winMsS=(e.windowType||'15m')==='5m'?300000:900000;
+                  const _winMsS=900000;
                   let _expectedCloseS=null;
                   if(typeof e.windowId==='string'&&e.windowId.includes('-')){
                     try{
@@ -25374,7 +25374,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
       //   what to tighten further. Filtered by current windowType filter.
       (()=>{
         let _arr=taraCallLog;
-        if(filter==='15m'||filter==='5m')_arr=_arr.filter(e=>e.windowType===filter);
+        if(filter==='15m')_arr=_arr.filter(e=>e.windowType===filter);
         const _bucketize=(e)=>e.isStructuralLed?'structural':e.isSuperConfluent?'super':e.isConfluent?'confluence':e.isTapeLed?'tape':e.isRisingConfluence?'rising':e.isUserForced?'forced':'single';
         const _tiers=['super','confluence','structural','tape','rising','forced','single'];
         const _tierLabels={super:'★ Super',confluence:'★ Confluence',structural:'◈ Structural',tape:'⚡ Tape-led',rising:'↗ Rising',forced:'⚙ Forced',single:'· Single'};
@@ -25391,7 +25391,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
         return React.createElement('div',{className:'bg-[#0A0A0E] border border-[#1B1B22] rounded-[10px] p-3 mb-4'},
           React.createElement('div',{className:'flex items-baseline justify-between mb-2'},
             React.createElement('div',{className:'text-[9px] uppercase tracking-wider text-[#EDEDED]/40 font-bold'},'Win rate by tier'),
-            React.createElement('div',{className:'text-[8px] uppercase tracking-wider text-[#EDEDED]/30'},filter==='15m'?'15m only':filter==='5m'?'5m only':'all windows'),
+            React.createElement('div',{className:'text-[8px] uppercase tracking-wider text-[#EDEDED]/30'},filter==='15m'?'15m only':'all windows'),
           ),
           React.createElement('div',{className:'grid grid-cols-2 sm:grid-cols-4 gap-2'},
             _activeTiers.map(t=>{
@@ -25423,7 +25423,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
         )),
       ),
       React.createElement('div',{className:'flex flex-wrap gap-1 mb-4'},
-        ['all','calendar','15m','5m','wins','losses','sitouts'].map(f=>(
+        ['all','calendar','15m','wins','losses','sitouts'].map(f=>(
           React.createElement('button',{
             key:f,
             onClick:()=>setFilter(f),
@@ -32499,7 +32499,7 @@ function ScalperAdvisorPanel({
   let _winLabel='';
   if(windowType){
     try{
-      const _windowSize=windowType==='5m'?5:15;
+      const _windowSize=15;
       const _now=new Date();
       const _curMin=_now.getMinutes();
       const _winStartMin=Math.floor(_curMin/_windowSize)*_windowSize;
@@ -34009,7 +34009,7 @@ function TaraApp(){
     return unsub;
   },[]);
   // MTF: track last known lock for each timeframe so we can detect confluence
-  const mtfLocksRef=useRef({'5m':null,'15m':null}); // {dir,lockedAt,posterior};
+  const mtfLocksRef=useRef({'15m':null}); // {dir,lockedAt,posterior};
 
   const[kalshiYesPrice,setKalshiYesPrice]=useState(null); // live YES price from active Kalshi market
   // V13.4.239: ref mirror so the post-lock tracker can sample the CONTRACT price
@@ -34807,7 +34807,6 @@ function TaraApp(){
         // Per-window-type enable. Default both ON.
         enabledWindowTypes:{
           '15m':v.enabledWindowTypes?.['15m']!==false,
-          '5m':v.enabledWindowTypes?.['5m']!==false,
         },
         // Minimum tier. 'any' = no filter. Other values lock out lower tiers:
         //   'tape' = tape-led or higher (excludes single)
@@ -35005,7 +35004,7 @@ function TaraApp(){
         // Universal
         slippageCents:2,
         enabledAssets:{BTC:true},
-        enabledWindowTypes:{'15m':true,'5m':true},
+        enabledWindowTypes:{'15m':true},
         sizingMode:'fixed',
         confidenceLowBet:5,confidenceHighBet:25,kellyBlend:50,
         entryMode:'dollars',entryContracts:5,entryPercentBalance:10,
@@ -36197,7 +36196,7 @@ function TaraApp(){
   // V7.0.2: filter by currentAsset. Memory entries tagged with `asset` since V6.5.8.
   //   Pre-V6.5.8 entries default to BTC (since BTC was the only asset before then).
   const taraScorecards=React.useMemo(()=>{
-    const out={'15m':{wins:0,losses:0,sitouts:0},'5m':{wins:0,losses:0,sitouts:0}};
+    const out={'15m':{wins:0,losses:0,sitouts:0}};
     // V13.4.163: count the SAME window the cloud holds, not the whole local log.
     //   The card is labelled "last N" and must actually mean it. The local log can
     //   hold up to TARA_CALL_LOG_CAP (10k) entries, so counting all of it produced
@@ -36256,7 +36255,7 @@ function TaraApp(){
   //   `device` field and are counted for all devices — preserves the current totals so
   //   the user doesn't suddenly see "0W·0L" on day one. Going forward, scorecards diverge.
   const scorecards=React.useMemo(()=>{
-    const out={'15m':{wins:0,losses:0},'5m':{wins:0,losses:0}};
+    const out={'15m':{wins:0,losses:0}};
     _canonicalTrades(taraCallLog||[]).forEach(e=>{
       if(!e||!e.windowType||!e.result)return;
       // Device filter: skip entries created on a different device. Untagged (legacy)
@@ -41029,40 +41028,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
           //   If Kalshi never refreshes within 60s, leave entry PENDING.
           //   For 5m windows, Kalshi doesn't apply — log SITOUT with no scoring (5m doesn't
           //   trade against Kalshi). Better than scoring against unverified spot data.
-          if(_capturedWindowType==='5m'){
-            // 5m windows: log as SITOUT (no Kalshi market exists for 5m BTC).
-            // V9.1.8: Same gate as _logSnapshotEntry — only if user opened the app late.
-            //   If a snapshot was created earlier in the window (before this resolve),
-            //   it might be UP/DOWN/NO_TRADE — those keep their results. The SITOUT
-            //   resolution here only applies when result was still null at rollover.
-            const _resolveNow=Date.now();
-            const _resolveMsSinceMount=_resolveNow-(_mountTimeRef.current||_resolveNow);
-            const _userOpenedLate5m=_resolveMsSinceMount<=30000;
-            const _capturedWindowId=_capturedSnap?.windowId||(()=>{
-              const _winMs=300000;
-              const _justClosedBucket=Math.floor(Date.now()/_winMs)*_winMs-_winMs;
-              return `5m-${new Date(_justClosedBucket).toISOString()}`;
-            })();
-            setTaraCallLog(prev=>{
-              let idx=prev.map((e,i)=>({e,i})).find(({e})=>e&&(e.asset||'BTC')===_tabAsset&&e.windowId===_capturedWindowId&&e.result===null&&(e.dir!=='SIT_OUT'||true)); // V13.4.120 FIX: resultStr was out of scope here (this branch always resolves to SITOUT), replaced with the literal it always evaluated as intending
-              if(!idx){
-                idx=[...prev].map((e,i)=>({e,i})).reverse().find(({e})=>e&&(e.asset||'BTC')===_tabAsset&&e.result===null&&e.windowType===_capturedWindowType&&(e.dir!=='SIT_OUT'||true)); // V13.4.120 FIX: same as above
-              }
-              if(!idx)return prev;
-              if(idx.e.result!==null)return prev;
-              // V9.1.8: Only mark as SITOUT if user opened the app late. Otherwise drop
-              //   the unresolved entry — it's not actionable.
-              if(!_userOpenedLate5m){
-                try{console.info('[V9.1.8] Dropping ambiguous 5m unresolved entry (user did not open late)');}catch(_){}
-                const next=prev.filter((_,i)=>i!==idx.i);
-                return next;
-              }
-              const next=[...prev];
-              next[idx.i]={...idx.e,result:'SITOUT',resolvedAt:Date.now(),resolution:'5m-no-kalshi'};
-              setTimeout(()=>_recomputeLearningsFromLog(next),0);
-              return next;
-            });
-          } else if(!_capturedSnap||_capturedSnap.call==='SIT_OUT'){
+          if(!_capturedSnap||_capturedSnap.call==='SIT_OUT'){
             // Closed captured sit-outs were finalized above, independent of
             // price availability. A missing snapshot is NOT a new sit-out and
             // must never grade the latest unrelated pending directional row.
@@ -42593,8 +42559,8 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
       ];
 
       // Multi-timeframe confluence: check if the OTHER timeframe has a recent lock in same direction
-      const _otherTF=windowType==='15m'?'5m':'15m';
-      const _otherLock=mtfLocksRef.current[_otherTF];
+      const _otherTF=null;
+      const _otherLock=_otherTF?mtfLocksRef.current[_otherTF]:null;
       const _thisLock=lockedCallRef.current;
       const mtfAligned=_thisLock&&_otherLock&&_otherLock.dir===_thisLock.dir&&(Date.now()-_otherLock.lockedAt)<20*60*1000;
       const mtfOpposed=_thisLock&&_otherLock&&_otherLock.dir!==_thisLock.dir&&(Date.now()-_otherLock.lockedAt)<20*60*1000;
@@ -49647,8 +49613,8 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
   useEffect(()=>{
     if(!soundEnabled)return;
     // MTF confluence: 5m and 15m both locked same direction recently
-    const otherTF=windowType==='5m'?'15m':'5m';
-    const otherLock=mtfLocksRef.current[otherTF];
+    const otherTF=null;
+    const otherLock=otherTF?mtfLocksRef.current[otherTF]:null;
     const myLock=analysis?.lockInfo;
     const fresh=otherLock&&(Date.now()-otherLock.lockedAt)<20*60*1000;
     const aligned=fresh&&myLock&&otherLock.dir===myLock.dir;
@@ -50118,8 +50084,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
       `• Tara call log: ${_logCount} entries (${_winCount}W · ${_lossCount}L · ${_sitoutCount}SO)\n`+
       `• Past windows: ${_pastCount}\n`+
       `• Lifetime P&L: ${_pnl>=0?'+':''}$${_pnl.toFixed(2)}\n`+
-      `• Personal scorecard 15m: ${scorecards['15m']?.wins||0}W-${scorecards['15m']?.losses||0}L\n`+
-      `• Personal scorecard 5m: ${scorecards['5m']?.wins||0}W-${scorecards['5m']?.losses||0}L\n\n`+
+      `• Personal scorecard 15m: ${scorecards['15m']?.wins||0}W-${scorecards['15m']?.losses||0}L\n\n`+
       `Other devices can then "Apply Baseline" to receive this exact state.`;
     if(!window.confirm(_msg))return;
     setBaselineBusy(true);
@@ -50215,8 +50180,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
         `• Tara call log: ${_logCount} entries (${_winCount}W · ${_lossCount}L · ${_sitoutCount}SO)\n`+
         `• Past windows: ${_pastCount}\n`+
         `• Lifetime P&L: ${_pnl>=0?'+':''}$${_pnl.toFixed(2)}\n`+
-        `• Personal scorecard 15m: ${_d.scorecards?.['15m']?.wins||0}W-${_d.scorecards?.['15m']?.losses||0}L\n`+
-        `• Personal scorecard 5m: ${_d.scorecards?.['5m']?.wins||0}W-${_d.scorecards?.['5m']?.losses||0}L\n\n`+
+        `• Personal scorecard 15m: ${_d.scorecards?.['15m']?.wins||0}W-${_d.scorecards?.['15m']?.losses||0}L\n\n`+
         `Your CURRENT local has ${_localLogCount} log entries — these will be REPLACED, not merged. `+
         `If you have unique trades on this device that aren't in the baseline, save THIS device as baseline first instead.`;
       if(!window.confirm(_msg)){setBaselineBusy(false);return;}
@@ -51056,7 +51020,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
             <span className="tara-brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 1.5 18.8 13.2 30.5 16 18.8 18.8 16 30.5 13.2 18.8 1.5 16 13.2 13.2Z"/></svg></span>
             <div className="tara-brand-copy">
               <h1 className="text-base sm:text-lg font-serif tracking-tight text-white">TARA</h1>
-              <small>DECISION ENGINE · V14.7.17</small>
+              <small>DECISION ENGINE · V14.8.0</small>
             </div>
             {/* V13.4.299: was a green-filled, green-bordered chip with a pulsing
                 green dot. The build number is not an outcome, so under the
@@ -53135,7 +53099,7 @@ const _active=currentAsset===k&&!showSports&&!showWeather&&!showBrain&&!analytic
                 <h3 className="text-xs font-bold uppercase tracking-wide text-indigo-400 mb-3">Hourly Win Rate Heatmap (24h UTC) — {windowType.toUpperCase()}</h3>
                 {/* Window tab selector */}
                 <div className="flex gap-1 mb-3">
-                  {['15m','5m'].map(wt=>(
+                  {['15m'].map(wt=>(
                     <button key={wt} onClick={()=>{}} className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase border ${windowType===wt?'bg-indigo-500/20 border-indigo-500/40 text-indigo-400':'border-[#24242E] text-[#EDEDED]/30'}`}>{wt}</button>
                   ))}
                   <span className={'text-[9px] text-[#EDEDED]/25 ml-2 self-center'}>Showing trades from your active window</span>

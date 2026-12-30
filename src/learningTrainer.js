@@ -1,7 +1,7 @@
 import {LEARNING_PROTOCOL,LEARNING_POLICY,callLearningRow,studyLearningRows,pickLearningRow,uniqueLearningRows,learningDigest,
   createChallenger,forwardEvidence,promotionDecision,probabilityMetrics,validFeatures,trainingRowDigest} from './learningCore.js';
 import {windowCloseMs} from './callIntegrity.js';
-export const LEARNING_PROFILES=Object.freeze(['BTC_15m','BTC_5m','BTC_hourly','Sports','Weather_paper','Weather_live']);
+export const LEARNING_PROFILES=Object.freeze(['BTC_15m','BTC_hourly','Sports','Weather_paper','Weather_live']);
 export const witnessKey=p=>`${p.modelId}|${p.key}|${p.featureDigest}|${p.at}`;
 export function collectLearningWitnesses({calls,studies,hourly,weather,previous,now}){
   const found={...(previous.witnesses||{})};
@@ -33,7 +33,7 @@ export function trainLearningRegistry({calls=[],studies=[],hourly=[],weather=[],
   if(all.length>corpus.length)exclusions['duplicate-conflicting-or-retention-capped-captures']=all.length-corpus.length;
   const witnesses=collectLearningWitnesses({calls,studies,hourly,weather,previous,now});
   for(const profile of LEARNING_PROFILES){
-    const scope=corpus.filter(r=>r.profile===profile),schema=profile==='BTC_15m'||profile==='BTC_5m'?'btc-direction-v1':'pick-calibration-v1';
+    const scope=corpus.filter(r=>r.profile===profile),schema=profile==='BTC_15m'?'btc-direction-v1':'pick-calibration-v1';
     const prior=previous.registry?.profiles?.[profile];
     let challenger=prior?.challenger;
     const current=new Map(scope.map(r=>[r.key,trainingRowDigest(r)])),retired=[...(prior?.retired||[])];

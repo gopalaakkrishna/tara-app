@@ -17,12 +17,12 @@ test('automatic Calls can form before 7:00 but never at or after it, regardless 
     assert.equal(assessCallCommit({...candidate,atSecondsLeft:800},context(seconds)).action,'sitout');
   }
 });
-test('5-minute Calls keep a separate 30-second cutoff',()=>{
-  assert.equal(callLockDeadline('5m'),30);
-  const c={...context(31),windowType:'5m',windowId:'5m-2026-09-27T22:55:00.000Z'};
-  c.quote={...c.quote,ticker:'KXBTC5M-26SEP271900-00'};
+test('BTC Calls use the 15-minute 420-second cutoff only (5m market removed)',()=>{
+  assert.equal(callLockDeadline('15m'),420);
+  assert.equal(callLockDeadline('5m'),420);
+  const c=context(421);
   assert.equal(assessCallCommit(candidate,c).action,'allow');
-  assert.equal(assessCallCommit(candidate,{...c,now:close-30000}).action,'sitout');
+  assert.equal(assessCallCommit(candidate,{...c,now:close-420000}).action,'sitout');
 });
 test('failed quality checks and clock fallbacks wait rather than create a Call',()=>{
   for(const tier of ['late-window-forced','no-sitout-commit','time-cap-commit','timer-commit','no-go-edge','no-go-data']){

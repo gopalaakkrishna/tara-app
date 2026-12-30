@@ -29,7 +29,7 @@ export function callDecisionEvidence(call,analysis,tape={}) {
 export function advanceCallFormation(previous,input) {
   const {direction,windowId,asset='BTC',source,spotAt,quote,probabilityUp,now}=input;
   const key=`${asset}|${windowId}|${source||'unknown'}|${direction}`;
-  const close=windowCloseMs(windowId),start=close-(windowId?.startsWith('15m-')?900000:300000);
+  const close=windowCloseMs(windowId),start=close-900000;
   const old=previous?.schema===2&&previous.key===key&&previous.firstAt>=start&&previous.lastAt<=now&&
     previous.firstAt<=previous.lastAt&&Number.isFinite(previous.count)&&previous.count>=0&&
     previous.observations>=1&&previous.count<=previous.observations*1.5

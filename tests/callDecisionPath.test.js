@@ -138,12 +138,11 @@ test('actual recorded DOWN survives dedup/restore and settles only against its c
   assert.deepEqual(row.originalDecision,original);
 });
 
-test('startup recovery and5m cutoff retain their separate timing policy',()=>{
+test('startup recovery retains the 15m timing policy with 5m market removed',()=>{
   const warm=makeHarness({ready:false});warm.run();warm.scope.startupReadiness.ready=true;
   assert.equal(warm.run()?.call,'UP');assert.equal(warm.logs.length,1);
-  const five=makeHarness({windowType:'5m',secondsLeft:31,confidence:62,quality:95,mtf:4,tapeBuy:90});assert.equal(five.run()?.call,'UP');
-  const cutoff=makeHarness({windowType:'5m',secondsLeft:30});assert.equal(cutoff.run().call,'SIT_OUT');
-  assert.equal(cutoff.logs[0].callPolicy.cutoff,30);
+  const cutoff=makeHarness({windowType:'15m',secondsLeft:420});assert.equal(cutoff.run().call,'SIT_OUT');
+  assert.equal(cutoff.logs[0].callPolicy.cutoff,420);
 });
 
 test('the separate intentional Call cost band and timing ceiling share unchanged44-77 defaults and overrides',()=>{

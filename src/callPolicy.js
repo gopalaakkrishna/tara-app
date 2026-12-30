@@ -2,7 +2,7 @@ import {finiteNumber, inspectDecisionQuote, isDirection, windowCloseMs} from './
 
 export const CALL_POLICY_VERSION = '14.7.4';
 export const ALLOW_CLOCK_FORCED_CALLS = false;
-export const callLockDeadline = windowType => windowType === '15m' ? 420 : 30;
+export const callLockDeadline = () => 420;
 export function directionalConfidence(probabilityUp, direction) {
   const p = finiteNumber(probabilityUp);
   if (p === null || p < 0 || p > 100 || !isDirection(direction)) return null;

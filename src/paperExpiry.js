@@ -6,7 +6,7 @@ import {readExecutionJournal,updateExecutionIntent,writeExecutionState} from './
 const number=x=>x==null||x===''||typeof x==='boolean'?null:Number.isFinite(Number(x))?Number(x):null;
 export const isUnresolvedPaperFill=x=>x?.dryRun===true&&x.status==='filled'&&!!x.ticker;
 export function capturePaperMarketIdentity({ticker,windowId,asset='BTC',strike,callId=null,source='execution-capture'}={}){
-  const closeMs=windowCloseMs(windowId),price=number(strike),type=String(windowId||'').startsWith('5m-')?'5M':'15M';
+  const closeMs=windowCloseMs(windowId),price=number(strike),type='15M';
   if(!Number.isFinite(closeMs)||price===null||price<=0||!String(ticker||'').startsWith(`KX${asset}${type}-`))return null;
   return {ticker,windowId,asset,closeMs,strike:price,eventTicker:ticker.slice(0,ticker.lastIndexOf('-')),callId,source};
 }
