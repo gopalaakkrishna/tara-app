@@ -293,3 +293,33 @@ test('cloud hydration applies approval evidence even when pending and history co
   const host=hourlyHarness({lad:i.lad,now:i.now,props:props(i),record:{pending:[entry],history:[]},readCloud:async()=>fresh});
   host.render();await host.flush();assert.deepEqual(host.output.LOCKS[0].approval,fresh.pending[0].approval);assert.equal(host.alerts.length,0);
 });
+
+test('estimateHourlyVolBps blends live realized volatility and falls back cleanly on missing bars',()=>{
+  const base=h.estimateHourlyVolBps({});
+  assert.equal(base.source,'baseline');
+  assert.equal(base.sigma15mBps,15.53);
+  const calm=Array.from({length:12},(_,i)=>({c:80000+i*10}));
+  const volCalm=h.estimateHourlyVolBps({candles15m:calm,fallbackBps:15.53});
+  assert.equal(volCalm.source,'15m');
+  assert.ok(volCalm.sigma15mBps<15.53);
+  const wild=Array.from({length:12},(_,i)=>({c:80000*(i%2===0?1:1.006)}));
+  const volWild=h.estimateHourlyVolBps({candles15m:wild,fallbackBps:15.53});
+  assert.equal(volWild.source,'15m');
+  assert.ok(volWild.sigma15mBps>40&&volWild.sigma15mBps<=90);
+});
+
+test('hourlyMakerFeeCents and blocker telemetry record maker reference edge without loosening taker gate',()=>{
+  assert.equal(h.hourlyMakerFeeCents(50,{type:'quadratic',multiplier:1}),0);
+  assert.equal(h.hourlyMakerFeeCents(50,{type:'quadratic_with_maker_fees',multiplier:1}),1);
+  assert.equal(h.hourlyMakerFeeCents(50,{type:'unknown',multiplier:1}),null);
+  const s=new Map(),storage={getItem:k=>s.get(k)??null,setItem:(k,v)=>s.set(k,v)};
+  const r1=h.recordHourlyBlocker(storage,{ok:false,code:'model-edge',netEdgeCents:-1.2,makerNetEdgeCents:1.8,probabilitySide:54,cost:53,makerCost:51,feeCents:2,makerFeeCents:0},{now:100000,sampleId:'s1',volInfo:{sigma15mBps:18.4,source:'15m'}});
+  assert.equal(r1.counts['model-edge'],1);
+  h.recordHourlyBlocker(storage,{ok:false,code:'model-edge',netEdgeCents:-1.2},{now:100500,sampleId:'s1'});
+  assert.equal(h.readHourlyBlockerSummary(storage,101000).total,1);
+  h.recordHourlyBlocker(storage,{ok:false,code:'confidence'},{now:120000,sampleId:'s2'});
+  const sum=h.readHourlyBlockerSummary(storage,121000);
+  assert.equal(sum.total,2);
+  assert.equal(sum.counts['model-edge'],1);
+  assert.equal(sum.counts.confidence,1);
+});

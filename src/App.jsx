@@ -7,7 +7,7 @@ import {capturedReason,recordVersion,presentationRows} from './presentationEvide
 import { normalizeKalshiPositionsPage } from './kalshiPositions.js';
 import { normalizeHourlyRecord } from './hourlyRecordMath.js';
 import {HOURLY_POLL_MS,readHourlyPolicy,normalizeHourlyMarkets,assessHourlyPick,advanceHourlyConfirmation,
-  hourlyProposal,revalidateHourlyProposal,hourlyRecordGuard,inspectHourlySettlement} from './hourlyDecision.js';
+  hourlyProposal,revalidateHourlyProposal,hourlyRecordGuard,inspectHourlySettlement,estimateHourlyVolBps,recordHourlyBlocker,readHourlyBlockerSummary} from './hourlyDecision.js';
 import {loadSportsBoard,sportsSettlementStatus,sportsFreshnessStatus,sportsPaperSettlementStatus} from './sportsData.js';
 import {gradeWeatherPick,mergeWeatherRecords} from './weatherRecord.js';
 import {primaryShadowView} from './primaryShadow.js';
@@ -5691,8 +5691,8 @@ const evaluateTradeTimingV1=(inputs)=>{
 const BASELINE_VERSION='2026.09.11-v13.4.349-real-gates-in-runentry';
 // Production build marker — bump this on every shipped code change. This is the
 // version shown in the UI, crash reports, peer-build checks, and new trade rows.
-const TARA_BUILD_VERSION='2026.12.30-v14.8.0-no-5m-market';
-const TARA_VERSION_DISPLAY='TARA 14.8.0';
+const TARA_BUILD_VERSION='2026.12.30-v14.8.1-hourly-vol-telemetry';
+const TARA_VERSION_DISPLAY='TARA 14.8.1';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // V10.4.0 — CALIBRATION TABLES (regime × direction × conviction-band)
@@ -6261,7 +6261,7 @@ const _taraNormCdf=(z)=>{
 };
 // spotNow, strike: prices. minsLeft: minutes until the window closes.
 // Returns probability in [0,1] that close > strike, or null if inputs unusable.
-const taraHourlyProb=(spotNow,strike,minsLeft)=>{
+const taraHourlyProb=(spotNow,strike,minsLeft,volOpts)=>{
   const s=Number(spotNow),k0=Number(strike),m=Number(minsLeft);
   if(!(s>0)||!(k0>0)||!Number.isFinite(m)||m<0)return null;
   // V13.4.89: RTI SETTLEMENT CORRECTION, taken from the Kalshi contract rules themselves:
@@ -6275,7 +6275,8 @@ const taraHourlyProb=(spotNow,strike,minsLeft)=>{
   const _mEff=Math.max(Number(m)-0.5,0);
   const kSlots=Math.max(_mEff/15,1/60);       // effective horizon in 15m slots, floored at ~1s
   const distBps=Math.log(s/k0)*10000;
-  const sd=TARA_HOURLY_VOL_A*Math.pow(kSlots,TARA_HOURLY_VOL_H);
+  const _volA=Number.isFinite(Number(volOpts?.sigma15mBps))&&Number(volOpts.sigma15mBps)>0?Number(volOpts.sigma15mBps):TARA_HOURLY_VOL_A;
+  const sd=_volA*Math.pow(kSlots,TARA_HOURLY_VOL_H);
   if(!(sd>0))return null;
   return _taraNormCdf((distBps+TARA_HOURLY_DRIFT_BPS*kSlots)/sd);
 };
@@ -17150,7 +17151,7 @@ function HourlyMemoryModal({onClose,embedded=false}){
     </div>
   );
 }
-function useHourlyEngine({spot,spotAt,source,asset='BTC',readiness,taraCall,onHourlyLock}){
+function useHourlyEngine({spot,spotAt,source,asset='BTC',readiness,taraCall,onHourlyLock,hourlyVol}){
   const[_hourlyStatus,setHourlyStatus]=React.useState({code:'starting',reason:'Waiting for fresh hourly observations.'});
   const confirmationRef=React.useRef(null),busyRef=React.useRef(false),mountedRef=React.useRef(false),commitHoldRef=React.useRef(null);
   React.useEffect(()=>{mountedRef.current=true;return()=>{mountedRef.current=false;};},[]);
@@ -17164,7 +17165,8 @@ function useHourlyEngine({spot,spotAt,source,asset='BTC',readiness,taraCall,onHo
   const dir=['UP','DOWN'].includes(taraCall?.call)?taraCall.call:null,s=Number(spot)||0;
   const input={lad,spot,spotAt,source,asset,readiness,signal:taraCall,record:rec,now:nowMs,enabled:on};
   const latestInputRef=React.useRef(input);latestInputRef.current=input;
-  const assessment=assessHourlyPick(input,policy,taraHourlyProb);
+  const probFn=React.useCallback((sp,st,ml)=>taraHourlyProb(sp,st,ml,hourlyVol),[hourlyVol?.sigma15mBps]);
+  const assessment=assessHourlyPick(input,policy,probFn);
   // Only persisted, accepted picks appear as LOCKED. Restore their actual time
   // and approval evidence; a refresh never resets cooldown to an invented zero.
   const LOCKS=rec.pending.filter(p=>p.closeMs===lad.closeMs)
@@ -17175,6 +17177,7 @@ function useHourlyEngine({spot,spotAt,source,asset='BTC',readiness,taraCall,onHo
     const show=(code,reason)=>{if(mountedRef.current)setHourlyStatus(old=>old.code===code&&old.reason===reason?old:{code,reason});};
     if(commitHoldRef.current?.poll!==lad?.sampleId)commitHoldRef.current=null;
     if(!busyRef.current)show(commitHoldRef.current?.code||step.code,commitHoldRef.current?.reason||step.reason);
+    if(!assessment.ok&&assessment.code!=='disabled'){try{recordHourlyBlocker(localStorage,assessment,{now:nowMs,sampleId:lad?.sampleId,volInfo:hourlyVol});}catch{}}
     if(!step.ok||busyRef.current)return;
     const proposal=hourlyProposal(step,input,TARA_BUILD_VERSION);
     busyRef.current=true;show('checking','Hourly confirmed; checking the shared record.');
@@ -17184,7 +17187,7 @@ function useHourlyEngine({spot,spotAt,source,asset='BTC',readiness,taraCall,onHo
           if(!mountedRef.current||confirmationRef.current?.key!==step.state.key||!confirmationRef.current.samples.length)
             return {ok:false,code:'candidate-changed',reason:'Hourly observation changed; confirming again.'};
           const latest={...latestInputRef.current,record,now:Date.now()};
-          return revalidateHourlyProposal(proposal,latest,readHourlyPolicy(localStorage),taraHourlyProb);
+          return revalidateHourlyProposal(proposal,latest,readHourlyPolicy(localStorage),probFn);
         });
         if(!result.accepted){
           confirmationRef.current={samples:[],key:null,lastPoll:latestInputRef.current.lad?.sampleId,lastSpotAt:latestInputRef.current.spotAt};
@@ -17202,7 +17205,8 @@ function useHourlyEngine({spot,spotAt,source,asset='BTC',readiness,taraCall,onHo
       }finally{busyRef.current=false;}
     })();
   });
-  return {on,lad,rec,LOCKS,assessment,input,policy,minsLeft,CONFIRM_TICKS,s,dir,
+  const blockerSummary=readHourlyBlockerSummary(localStorage,nowMs);
+  return {on,lad,rec,LOCKS,assessment,input,policy,minsLeft,CONFIRM_TICKS,s,dir,hourlyVol,blockerSummary,
     confirmation:confirmationRef.current,status:_hourlyStatus};
 }
 
@@ -17210,10 +17214,10 @@ function useHourlyEngine({spot,spotAt,source,asset='BTC',readiness,taraCall,onHo
 // even while Sports, Weather or another workspace is visible.
 function HourlyLadderPanel({engine}){
   const[_hourlyMemOpen,_setHourlyMemOpen]=React.useState(false);
-  const{on,lad,rec,LOCKS,assessment,minsLeft,CONFIRM_TICKS,s,dir,status:_hourlyStatus,confirmation}=engine;
+  const{on,lad,rec,LOCKS,assessment,minsLeft,CONFIRM_TICKS,s,dir,hourlyVol,blockerSummary,status:_hourlyStatus,confirmation}=engine;
   const confirmationRef={current:confirmation};
   const rows=(lad.strikes||[]).map(k=>{
-    const p=taraHourlyProb(s,k.strike,minsLeft);
+    const p=taraHourlyProb(s,k.strike,minsLeft,hourlyVol);
     return {...k,modelPct:p==null?null:p*100,costYes:k.ask,costNo:100-k.bid};
   });
   const tradeable=rows.filter(r=>r.modelPct!=null&&r.ask>2&&r.ask<98);
@@ -17263,6 +17267,7 @@ function HourlyLadderPanel({engine}){
           the main 15m call log already uses (Blob + createObjectURL + click), so the same
           upload-and-audit workflow works here: export, send it over, I run the same kind
           of real analysis on it that the 15m archive has had all night. */}
+      {hourlyVol&&<div className="mb-2 text-[10px] text-zinc-400 tabular-nums">Vol model: <span className="text-zinc-200">{hourlyVol.sigma15mBps.toFixed(1)} bps/15m</span> ({hourlyVol.source}{hourlyVol.samples?', n='+hourlyVol.samples:''}){blockerSummary?.total>0?' · 24h blockers ('+blockerSummary.total+'): '+Object.entries(blockerSummary.counts).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>k+' '+v).join(', '):''}</div>}
       <button
         className="mb-2 px-2 py-1 rounded-lg text-[10px] uppercase tracking-wider font-bold transition-colors"
         style={{background:'rgba(124,93,250,0.08)',color:'rgba(196,181,253,0.9)',border:'1px solid rgba(196,181,253,0.25)'}}
@@ -42970,9 +42975,10 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
     ...(brtiApprox?.sourceHealth||[]).filter(s=>s.status==='fresh'&&(!_startupSource||s.name===_startupSource)).map(s=>Number(s.receivedAt)||0));
   const _startupUserHold=(()=>{try{const minutes=Number(localStorage.getItem('taraColdStartWarmupMin'));return minutes>0&&minutes<=180?_mountTimeRef.current+minutes*60000:0;}catch{return 0;}})();
   const startupReadiness=useStartupReadiness({asset:currentAsset,source:priceSource,history,tfCandles,
-    spot:currentPrice,spotAt:_startupSpotAt,analysis,intervalSeconds:windowType==='15m'?900:300,
+    spot:currentPrice,spotAt:_startupSpotAt,analysis,intervalSeconds:900,
     minimumUntil:_startupUserHold,now:_startupNow});
-  const _hourlyObservation={spot:currentPrice,spotAt:_startupSpotAt,source:priceSource,asset:currentAsset,readiness:startupReadiness};
+  const _hourlyVol=React.useMemo(()=>estimateHourlyVolBps({candles15m:tfCandles?.c15m,candles5m:tfCandles?.c5m,candles1m:tfCandles?.c1m,fallbackBps:TARA_HOURLY_VOL_A}),[tfCandles?.c15m?.length,tfCandles?.c5m?.length,tfCandles?.c1m?.length,tfCandles?.c15m?.at?.(-1)?.c,tfCandles?.c5m?.at?.(-1)?.c]);
+  const _hourlyObservation={spot:currentPrice,spotAt:_startupSpotAt,source:priceSource,asset:currentAsset,readiness:startupReadiness,hourlyVol:_hourlyVol};
   useEffect(()=>{
     if(currentAsset!=='BTC')return;
     const previous=shadowDiagRef.current.BTC;
@@ -51020,7 +51026,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
             <span className="tara-brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 1.5 18.8 13.2 30.5 16 18.8 18.8 16 30.5 13.2 18.8 1.5 16 13.2 13.2Z"/></svg></span>
             <div className="tara-brand-copy">
               <h1 className="text-base sm:text-lg font-serif tracking-tight text-white">TARA</h1>
-              <small>DECISION ENGINE · V14.8.0</small>
+              <small>DECISION ENGINE · V14.8.1</small>
             </div>
             {/* V13.4.299: was a green-filled, green-bordered chip with a pulsing
                 green dot. The build number is not an outcome, so under the

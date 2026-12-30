@@ -1,6 +1,6 @@
 // Hourly advisory picks have their own market/horizon and evidence. Nothing in
 // this module changes the 5m/15m Call lifecycle or places an order.
-export const HOURLY_POLICY_VERSION='14.7.6';
+export const HOURLY_POLICY_VERSION='14.8.1';
 export const HOURLY_POLL_MS=20000;
 export const HOURLY_QUOTE_MAX_AGE_MS=45000;
 export const HOURLY_SPOT_MAX_AGE_MS=15000;
@@ -34,10 +34,85 @@ export function normalizeHourlyMarkets(markets,event,requestedAt,receivedAt,fees
     sampleId:`${event}|${requestedAt}`,fees,strikes:parsed.filter(m=>m.closeMs===closeMs).sort((a,b)=>a.strike-b.strike)};
 }
 
+export const HOURLY_BLOCKER_LOG_KEY='taraHourlyBlockerLog_v1';
+
 export function hourlyFeeCents(cost,fees) {
   const multiplier=number(fees?.multiplier),c=number(cost);
   if(!['quadratic','quadratic_with_maker_fees'].includes(fees?.type)||multiplier===null||multiplier<0||c===null||c<=0||c>=100)return null;
   const p=c/100;return Math.ceil(0.07*multiplier*p*(1-p)*100); // one-contract taker estimate
+}
+
+export function hourlyMakerFeeCents(cost,fees) {
+  const multiplier=number(fees?.multiplier),c=number(cost);
+  if(!['quadratic','quadratic_with_maker_fees'].includes(fees?.type)||multiplier===null||multiplier<0||c===null||c<=0||c>=100)return null;
+  if(fees.type==='quadratic')return 0;
+  const p=c/100;return Math.ceil(0.0175*multiplier*p*(1-p)*100); // Kalshi maker fee schedule
+}
+
+function candleCloses(bars) {
+  if(!Array.isArray(bars))return [];
+  return bars.map(b=>number(Array.isArray(b)?b[4]:b?.c??b?.close)).filter(v=>v!==null&&v>0);
+}
+
+// Blend live realized 15m-equivalent volatility from closed bars with the historical baseline.
+export function estimateHourlyVolBps({candles15m,candles5m,candles1m,fallbackBps=15.53,blend=0.65,minBps=8,maxBps=90}={}) {
+  const sources=[
+    ['15m',candleCloses(candles15m),1],
+    ['5m',candleCloses(candles5m),Math.sqrt(3)],
+    ['1m',candleCloses(candles1m),Math.sqrt(15)],
+  ];
+  for(const [label,closes,scale] of sources){
+    const slice=closes.slice(-25);
+    if(slice.length<6)continue;
+    const rets=[];
+    for(let i=1;i<slice.length;i++){
+      const r=Math.log(slice[i]/slice[i-1])*10000;
+      if(Number.isFinite(r)&&Math.abs(r)<2000)rets.push(r);
+    }
+    if(rets.length<5)continue;
+    const rms=Math.sqrt(rets.reduce((s,r)=>s+r*r,0)/rets.length);
+    const liveVol15mBps=rms*scale;
+    if(!Number.isFinite(liveVol15mBps)||liveVol15mBps<=0)continue;
+    const blended=Math.max(minBps,Math.min(maxBps,blend*liveVol15mBps+(1-blend)*fallbackBps));
+    return {sigma15mBps:Math.round(blended*100)/100,liveVol15mBps:Math.round(liveVol15mBps*100)/100,source:label,samples:rets.length};
+  }
+  return {sigma15mBps:fallbackBps,liveVol15mBps:null,source:'baseline',samples:0};
+}
+
+export function recordHourlyBlocker(storage,assessment,{now=Date.now(),sampleId=null,volInfo=null,maxEntries=40}={}) {
+  if(!storage||!assessment||assessment.ok||assessment.code==='disabled')return null;
+  let state={entries:[],counts:{},windowStart:now};
+  try{
+    const raw=JSON.parse(storage.getItem(HOURLY_BLOCKER_LOG_KEY)||'null');
+    if(raw&&typeof raw==='object'&&Array.isArray(raw.entries)){
+      state={entries:raw.entries.filter(e=>e&&now-e.at<=86400000),counts:{},windowStart:raw.windowStart||now};
+    }
+  }catch{}
+  const dedupKey=sampleId||(assessment.code+'|'+Math.floor(now/60000));
+  if(state.entries.length&&state.entries[state.entries.length-1].key===dedupKey&&state.entries[state.entries.length-1].code===assessment.code)return state;
+  const entry={key:dedupKey,at:now,code:assessment.code,
+    netEdgeCents:number(assessment.netEdgeCents),makerNetEdgeCents:number(assessment.makerNetEdgeCents),
+    probabilitySide:number(assessment.probabilitySide),cost:number(assessment.cost),makerCost:number(assessment.makerCost),
+    feeCents:number(assessment.feeCents),makerFeeCents:number(assessment.makerFeeCents),
+    sigma15mBps:number(volInfo?.sigma15mBps),volSource:volInfo?.source||null};
+  state.entries.push(entry);
+  if(state.entries.length>maxEntries)state.entries=state.entries.slice(-maxEntries);
+  const counts={};
+  for(const e of state.entries)counts[e.code]=(counts[e.code]||0)+1;
+  state.counts=counts;
+  try{storage.setItem(HOURLY_BLOCKER_LOG_KEY,JSON.stringify(state));}catch{}
+  return state;
+}
+
+export function readHourlyBlockerSummary(storage,now=Date.now()) {
+  try{
+    const raw=JSON.parse(storage.getItem(HOURLY_BLOCKER_LOG_KEY)||'null');
+    const entries=(Array.isArray(raw?.entries)?raw.entries:[]).filter(e=>e&&now-e.at<=86400000);
+    const counts={};
+    for(const e of entries)counts[e.code]=(counts[e.code]||0)+1;
+    const sorted=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+    return {total:entries.length,counts,recent:entries.slice(-10),topBlocker:sorted[0]?{code:sorted[0][0],count:sorted[0][1]}:null};
+  }catch{return {total:0,counts:{},recent:[],topBlocker:null};}
 }
 
 export function hourlyRecordGuard(record,pick,policy,now) {
@@ -91,11 +166,15 @@ export function assessHourlyPick(input,policy,probability,fee=hourlyFeeCents) {
     if(p===null||p<0||p>1){rejections.push(wait('model','Hourly probability is unavailable.'));continue;}
     if(feeCents===null){rejections.push(wait('fees','Hourly fee schedule is unavailable.'));continue;}
     const netEdgeCents=probabilitySide-cost-feeCents;
+    const makerCost=side==='YES'?row.bid:100-row.ask;
+    const makerFeeCents=makerCost>0&&makerCost<100?hourlyMakerFeeCents(makerCost,lad.fees):null;
+    const makerNetEdgeCents=makerFeeCents!==null?probabilitySide-makerCost-makerFeeCents:null;
     if(probabilitySide<=50||netEdgeCents<=0){rejections.push(wait('model-edge',
-      `Hourly model ${probabilitySide.toFixed(1)}% for ${side}; ${cost.toFixed(1)}¢ price + ${feeCents}¢ estimated fee leaves ${netEdgeCents.toFixed(1)}¢ edge.`,
-      {probabilitySide,cost,feeCents,netEdgeCents}));continue;}
+      'Hourly model '+probabilitySide.toFixed(1)+'% for '+side+'; '+cost.toFixed(1)+'¢ price + '+feeCents+'¢ estimated fee leaves '+netEdgeCents.toFixed(1)+'¢ edge.'+
+      (makerNetEdgeCents!==null?' (Maker ref: '+makerCost.toFixed(1)+'¢ → '+(makerNetEdgeCents>=0?'+':'')+makerNetEdgeCents.toFixed(1)+'¢)':''),
+      {probabilitySide,cost,feeCents,netEdgeCents,makerCost,makerFeeCents,makerNetEdgeCents}));continue;}
     const pick={ticker:row.ticker,event:lad.event,strike:row.strike,closeMs:lad.closeMs,dir,side,cost,conf,
-      model:probabilityYes,mktPct:cost,probabilitySide,feeCents,netEdgeCents,bid:row.bid,ask:row.ask,minsAtLock:minutes};
+      model:probabilityYes,mktPct:cost,probabilitySide,feeCents,netEdgeCents,makerCost,makerFeeCents,makerNetEdgeCents,bid:row.bid,ask:row.ask,minsAtLock:minutes};
     const guard=hourlyRecordGuard(record,pick,policy,now);
     if(!guard.ok){rejections.push(guard);continue;}
     eligible.push({...pick,needTicks:policy.confirmTicks*(guard.last&&guard.last.side!==side?2:1)});
