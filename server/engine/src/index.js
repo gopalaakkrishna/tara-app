@@ -19,6 +19,9 @@ import {renderReport} from './report.js';
 const VERSION = 'tara-engine-shadow-2';
 const ALARM_MS = 10_000; // keeps the object awake; the app's own timers drive the loop
 const CHUNK = 500_000; // characters per SQLite row (rows max out at 2 MB)
+const MAX_LOAD_BYTES = 8_000_000; // guard against OOM crash-loops on bloated snapshots
+const MAX_VALUE_BYTES = 4_000_000;
+const BACKOFF_MS = [30_000, 120_000, 600_000];
 
 function sqlStorage(sql) {
   sql.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT NOT NULL, part INTEGER NOT NULL, v TEXT NOT NULL, PRIMARY KEY (k, part))');
@@ -29,6 +32,12 @@ function sqlStorage(sql) {
   };
   return {
     async load() {
+      const total = sql.exec('SELECT COALESCE(SUM(LENGTH(v)), 0) AS n FROM kv').one()?.n || 0;
+      if (total > MAX_LOAD_BYTES) {
+        // Drop bloated historical cache so free-plan 128 MB DO cannot OOM restart-loop.
+        sql.exec('DELETE FROM kv');
+        return {localStorage: {}, idb: {}, compare: null, resetBytes: total};
+      }
       const out = {localStorage: {}, idb: {}, compare: ''};
       for (const row of sql.exec('SELECT k, part, v FROM kv ORDER BY k, part')) {
         if (row.k === '__compare') out.compare += row.v;
@@ -43,7 +52,9 @@ function sqlStorage(sql) {
       for (const [prefix, changes] of [['ls:', localStorage], ['idb:', idb]]) {
         for (const [k, v] of Object.entries(changes)) { if (v === null) sql.exec('DELETE FROM kv WHERE k = ?', prefix + k); else put(prefix + k, v); }
       }
-      put('__compare', JSON.stringify(compare));
+      const cmpJson = JSON.stringify(compare);
+      if (cmpJson.length <= MAX_VALUE_BYTES) put('__compare', cmpJson);
+      else sql.exec('DELETE FROM kv WHERE k = ?', '__compare');
     },
   };
 }
@@ -64,6 +75,8 @@ export class TaraEngine extends DurableObject {
     this.bootAt = Date.now();
     this.starting = null;
     this.logTail = [];
+    this.failures = 0;
+    this.nextRetryAt = 0;
   }
 
   log(event, data) {
@@ -74,12 +87,20 @@ export class TaraEngine extends DurableObject {
 
   ensureRunning() {
     if (this.env.ENGINE_MODE !== 'shadow') throw new Error(`ENGINE_MODE must be "shadow" (got ${this.env.ENGINE_MODE}); live mode is not built yet`);
+    if (Date.now() < this.nextRetryAt) return Promise.resolve();
     if (!this.starting) {
       this.core = new EngineCore({storage: sqlStorage(this.ctx.storage.sql), mode: 'shadow', saveMs: 120_000,
         supabase: {url: this.env.SUPABASE_URL, key: this.env.SUPABASE_ANON_KEY},
         publish: (doc) => publishShadow(this.env, {...doc, engine: VERSION, bootAt: this.bootAt}),
         log: (e, d) => this.log(e, d)});
-      this.starting = this.core.start().catch((err) => { this.starting = null; throw err; });
+      this.starting = this.core.start().then(() => { this.failures = 0; this.nextRetryAt = 0; }).catch((err) => {
+        this.starting = null;
+        const delay = BACKOFF_MS[Math.min(this.failures, BACKOFF_MS.length - 1)];
+        this.failures++;
+        this.nextRetryAt = Date.now() + delay;
+        this.log('error', {where: 'start-backoff', delayMs: delay, message: err?.message});
+        throw err;
+      });
     }
     return this.starting;
   }
