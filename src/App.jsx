@@ -5692,8 +5692,8 @@ const evaluateTradeTimingV1=(inputs)=>{
 const BASELINE_VERSION='2026.09.11-v13.4.349-real-gates-in-runentry';
 // Production build marker — bump this on every shipped code change. This is the
 // version shown in the UI, crash reports, peer-build checks, and new trade rows.
-const TARA_BUILD_VERSION='2026.12.30-v14.8.4-cleanup';
-const TARA_VERSION_DISPLAY='TARA 14.8.4';
+const TARA_BUILD_VERSION='2026.12.30-v14.8.5-fix-recent-record';
+const TARA_VERSION_DISPLAY='TARA 14.8.5';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // V10.4.0 — CALIBRATION TABLES (regime × direction × conviction-band)
@@ -6064,7 +6064,7 @@ function buildV104Table(callLog,asset){
     if(buckets[key].n>=V104_ROLLING_WINDOW)continue;
     const k=e.kalshiAtLock||50;
     // V10.6.1 — compute recency weight
-    const _tradeTime=Number(e.time)||_now;
+    const _tradeTime=(Number.isFinite(Number(e.time))&&Number(e.time)>0?Number(e.time):Date.parse(e.time||'')||Number(e.id)||_now);
     const _ageDays=Math.max(0,(_now-_tradeTime)/_msPerDay);
     const _weight=Math.exp(-_ageDays/_RECENCY_HALF_LIFE_DAYS);
     if(e.result==='WIN'){
@@ -10224,9 +10224,10 @@ const TaraPageBrief=({taraCall,snapshot,autoExecSettings,autoOrderState,userPosi
   const _reason=_lock.committed?capturedReason(_snap):taraCall?.blockedDecision?.reason||taraCall?.reason;
   const _lockAt=Number(_snap?.lockedAt)||0;
   const _lockTime=_lockAt>0?new Date(_lockAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'}):null;
+  const _entryMs=(e)=>{const n=Number(e?.time);if(Number.isFinite(n)&&n>0)return n;const p=Date.parse(e?.time||e?.windowId?.slice?.(4)||'');if(Number.isFinite(p)&&p>0)return p;return Number(e?.lockedAt)||Number(e?.resolvedAt)||Number(e?.id)||0;};
   const _recent=[...(Array.isArray(taraCallLog)?taraCallLog:[])]
     .filter(e=>e&&['WIN','LOSS','SITOUT'].includes(e.result)&&(e.windowType||'15m')===_window)
-    .sort((a,b)=>Number(b.time||b.id||0)-Number(a.time||a.id||0)).slice(0,20).reverse();
+    .sort((a,b)=>_entryMs(b)-_entryMs(a)).slice(0,20).reverse();
   const _today=todayData?`${todayData.wins||0}W·${todayData.losses||0}L · ${todayData.sitouts||0}SO`:'No settled Calls today';
   return(
     <div className="tara-v145-call-record-grid">
@@ -10258,7 +10259,7 @@ const TaraPageBrief=({taraCall,snapshot,autoExecSettings,autoOrderState,userPosi
         <div className="tara-call-ledger__deep-actions"><button onClick={()=>onNavigate?.('signals')}>WHAT TARA SAW</button><button onClick={()=>onNavigate?.('execution')}>INSPECT AUTOTRADE</button></div>
       </details>
     </section>
-    <section className="tara-v145-record-panel" aria-label="Call record and recent outcomes"><div className="tara-v145-panel-head"><h3>Call record</h3><span>{_window} · rolling record</span></div><div className="tara-v145-record-totals"><div><strong>{_record.wins+_record.losses?`${(_record.wins/(_record.wins+_record.losses)*100).toFixed(1)}%`:'—'}</strong><small>Settled directional Calls</small></div><div><b className="is-up">{_record.wins}</b><small>Won</small></div><div><b className="is-down">{_record.losses}</b><small>Lost</small></div><div><b>{_record.sitouts}</b><small>Sat out</small></div></div><div className="tara-call-ledger__recent"><div className="tara-call-ledger__recent-summary"><b>RECENT {_recent.length}</b><span>Today {_today}</span><button onClick={()=>onNavigate?.('memory')}>Full record ↗</button></div><div className="tara-call-ledger__recent-tiles" aria-label={`Recent ${_window} Call results, oldest to newest`}>{_recent.length?_recent.map((entry,index)=><button type="button" key={`${entry.id||entry.time||index}-${index}`} className={entry.result==='WIN'?'is-win':entry.result==='LOSS'?'is-loss':'is-sitout'} aria-label={`Inspect ${entry.result} record ${index+1}`} title={`${entry.result} · ${entry.time?new Date(Number(entry.time)).toLocaleString():'time unavailable'}`} onClick={()=>setInspectedEntry(entry)}/>):<span>No recent settled Calls on this device</span>}</div></div></section>
+    <section className="tara-v145-record-panel" aria-label="Call record and recent outcomes"><div className="tara-v145-panel-head"><h3>Call record</h3><span>{_window} · rolling record</span></div><div className="tara-v145-record-totals"><div><strong>{_record.wins+_record.losses?`${(_record.wins/(_record.wins+_record.losses)*100).toFixed(1)}%`:'—'}</strong><small>Settled directional Calls</small></div><div><b className="is-up">{_record.wins}</b><small>Won</small></div><div><b className="is-down">{_record.losses}</b><small>Lost</small></div><div><b>{_record.sitouts}</b><small>Sat out</small></div></div><div className="tara-call-ledger__recent"><div className="tara-call-ledger__recent-summary"><b>RECENT {_recent.length}</b><span>Today {_today}</span><button onClick={()=>onNavigate?.('memory')}>Full record ↗</button></div><div className="tara-call-ledger__recent-tiles" aria-label={`Recent ${_window} Call results, oldest to newest`}>{_recent.length?_recent.map((entry,index)=><button type="button" key={`${entry.id||entry.time||index}-${index}`} className={entry.result==='WIN'?'is-win':entry.result==='LOSS'?'is-loss':'is-sitout'} aria-label={`Inspect ${entry.result} record ${index+1}`} title={`${entry.result}${entry.dir&&entry.dir!=='SIT_OUT'?' '+entry.dir:''} · ${_entryMs(entry)?new Date(_entryMs(entry)).toLocaleString():'time unavailable'}`} onClick={()=>setInspectedEntry(entry)}/>):<span>No recent settled Calls on this device</span>}</div></div></section>
     <RecordInspector entry={inspectedEntry} onClose={()=>setInspectedEntry(null)}/>
     </div>
   );
@@ -51028,7 +51029,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
             <span className="tara-brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 1.5 18.8 13.2 30.5 16 18.8 18.8 16 30.5 13.2 18.8 1.5 16 13.2 13.2Z"/></svg></span>
             <div className="tara-brand-copy">
               <h1 className="text-base sm:text-lg font-serif tracking-tight text-white">TARA</h1>
-              <small>DECISION ENGINE · V14.8.4</small>
+              <small>DECISION ENGINE · V14.8.5</small>
             </div>
             {/* V13.4.299: was a green-filled, green-bordered chip with a pulsing
                 green dot. The build number is not an outcome, so under the

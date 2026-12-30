@@ -55,9 +55,9 @@
 .tara-v145-record-panel .tara-call-ledger__recent-summary{font-size:9px;gap:8px}
 .tara-v145-record-panel .tara-call-ledger__recent-summary button{margin-left:auto;border:0;padding:0;background:none;color:var(--v14-gold);font:10px 'IBM Plex Mono',monospace}
 .tara-v145-record-panel .tara-call-ledger__recent-tiles{display:flex;gap:5px;width:100%;margin-top:10px;flex-wrap:wrap}
-.tara-v145-record-panel .tara-call-ledger__recent-tiles button{width:12px;height:13px;border:0;border-radius:2px;padding:0;background:#4b4d4f}
-.tara-v145-record-panel .tara-call-ledger__recent-tiles button.is-win{background:#427357}
-.tara-v145-record-panel .tara-call-ledger__recent-tiles button.is-loss{background:#825050}
+.tara-v145-record-panel .tara-call-ledger__recent-tiles button{width:14px;height:14px;border:0;border-radius:2px;padding:0;background:#3a3e44}
+.tara-v145-record-panel .tara-call-ledger__recent-tiles button.is-win{background:#23B981}
+.tara-v145-record-panel .tara-call-ledger__recent-tiles button.is-loss{background:#E8455E}
 .tara-v145-record-panel .tara-call-ledger__recent-tiles button:hover{outline:1px solid var(--text)}
 .is-up{color:var(--green)}.is-down{color:var(--red)}.is-gold{color:var(--v14-gold)}
 .tara-live-shell[data-tara-version="14"] .tara-exec-glance{min-height:0;border:1px solid var(--line);border-radius:3px;background:#101215;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px;padding:13px 20px;flex-wrap:wrap;margin:0 0 20px}
