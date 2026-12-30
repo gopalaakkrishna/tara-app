@@ -5692,8 +5692,8 @@ const evaluateTradeTimingV1=(inputs)=>{
 const BASELINE_VERSION='2026.09.11-v13.4.349-real-gates-in-runentry';
 // Production build marker — bump this on every shipped code change. This is the
 // version shown in the UI, crash reports, peer-build checks, and new trade rows.
-const TARA_BUILD_VERSION='2026.12.30-v14.8.5-fix-recent-record';
-const TARA_VERSION_DISPLAY='TARA 14.8.5';
+const TARA_BUILD_VERSION='2026.12.30-v14.8.6-audit-cleanup';
+const TARA_VERSION_DISPLAY='TARA 14.8.6';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // V10.4.0 — CALIBRATION TABLES (regime × direction × conviction-band)
@@ -8217,7 +8217,7 @@ const getMarketContext=(now=new Date())=>{
 const inferPhaseFromTimestamp=(timestamp)=>{
   if(!timestamp||!Number.isFinite(Number(timestamp)))return null;
   try{
-    const d=new Date(Number(timestamp));
+    const d=new Date(Number.isFinite(Number(timestamp))&&Number(timestamp)>0?Number(timestamp):Date.parse(timestamp||''));
     if(isNaN(d.getTime()))return null;
     return getPhaseKey(d.getUTCHours(),d.getUTCMinutes());
   }catch(e){return null;}
@@ -20773,7 +20773,7 @@ function TradingSettingsModal({taraCallLog,open,onClose,settings,setSettings,kal
             // Step 2
             React.createElement('div',null,
               React.createElement('div',{className:'text-[10px] uppercase font-bold tracking-wider mb-1',style:{color:'#23B981'}},'2. Paste credentials below'),
-              React.createElement('p',null,'Both fields are stored in your browser only. Anthropic and Tara servers never see them. Test connection — expect a ',React.createElement('span',{className:'text-emerald-400'},'✓ balance $X.XX'),'. If you see ',React.createElement('span',{className:'text-rose-400'},'✗ http 401'),', your Vercel rewrite at ',React.createElement('code',{className:'text-[10px] bg-[#050508] px-1'},'/api/kalshi/*'),' is stripping custom headers — fix vercel.json before continuing.'),
+              React.createElement('p',null,'Both fields are stored in your browser only. Anthropic and Tara servers never see them. Test connection — expect a ',React.createElement('span',{className:'text-emerald-400'},'✓ balance $X.XX'),'. If you see ',React.createElement('span',{className:'text-rose-400'},'✗ http 401'),', your Cloudflare Pages Function at ',React.createElement('code',{className:'text-[10px] bg-[#050508] px-1'},'/api/kalshi/*'),' is stripping custom headers — check functions/api/kalshi before continuing.'),
             ),
             // Step 3
             React.createElement('div',null,
@@ -25091,7 +25091,7 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
               const _matched=reconcileResult.matchedEntries||0;
               const _unmatched=reconcileResult.unmatchedEntries||0;
               if(_checked===0){
-                return 'Couldn\'t reach Kalshi · fetched 0 markets. Check Vercel proxy or try again later.';
+                return 'Couldn\'t reach Kalshi · fetched 0 markets. Check Cloudflare Pages proxy or try again later.';
               }
               if(_matched===0){
                 return `Fetched ${_checked} markets but matched 0 entries to them (${_unmatched} entries had no strike/time match). Kalshi may not have history that far back, or your entries pre-date the 72h window.`;
@@ -39565,7 +39565,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
     const fetchKalshi=async()=>{
       try{
         const now=Date.now();
-        const intervalMin=windowType==='5m'?5:15;
+        const intervalMin=15;
         const iMs=intervalMin*60*1000;
         const nextMs=Math.ceil((now+500)/iMs)*iMs;
         // V3.2.2: Use correct series. Kalshi has multiple BTC series:
@@ -39595,7 +39595,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
         //   through deployed origin's edge — no CORS, first-party, fastest reliable path on
         //   production. On local dev (vite without vercel dev) this 404s harmlessly and the
         //   other proxies still race in parallel via Promise.any.
-        const _vercelUrl=`/api/kalshi/events?series_ticker=${_seriesTicker}&with_nested_markets=true&status=open&limit=50&min_close_ts=${_minCloseTs}`;
+        const _proxyEventsUrl=`/api/kalshi/events?series_ticker=${_seriesTicker}&with_nested_markets=true&status=open&limit=50&min_close_ts=${_minCloseTs}`;
         // V5.2: PARALLEL multi-proxy strategy — fire all paths at once, take fastest success.
         //   User feedback: 'fetches but it takes a min ish to get it. can it be instant.'
         //   Sequential fetch was up to 18s (6s × 3 timeouts) when first paths fail. Parallel
@@ -39650,7 +39650,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
         let result;
         try{result=await _racer('kalshi-public',_publicUrl,_okEvents);}
         catch(primaryError){
-          try{result=await _racer('kalshi-direct-proxy',_vercelUrl,_okEvents);}
+          try{result=await _racer('kalshi-direct-proxy',_proxyEventsUrl,_okEvents);}
           catch(fallbackError){result={ok:false,reason:`Exchange market data unavailable: ${fallbackError.message}`.slice(0,180)};}
         }
         if(!result.ok){
@@ -40782,7 +40782,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
                         entryPrice:Number(_mke.entryCents)||null,
                         entrySource:'manual-logged',
                         entryContracts:Number(_mke.contracts)||null,
-                        entryTimeMs:Number(_mke.time)||null,
+                        entryTimeMs:(Number.isFinite(Number(_mke.time))&&Number(_mke.time)>0?Number(_mke.time):Date.parse(_mke.time||''))||null,
                       };
                     }
                     // 3. Auto-capture from kalshiAtLock (V10.7.69)
@@ -49917,7 +49917,6 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
         //   pulls these so a fresh browser pressing Force Resync mid-window sees the lock
         //   immediately rather than waiting for cloudWatch to settle.
         'state/currentLock_BTC_15m',
-        'state/currentLock_BTC_5m',
 
       ];
       const _results=await Promise.all(_paths.map(p=>cloudRead(p).then(d=>({path:p,data:d})).catch(e=>({path:p,error:e?.message}))));
@@ -51029,7 +51028,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
             <span className="tara-brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 1.5 18.8 13.2 30.5 16 18.8 18.8 16 30.5 13.2 18.8 1.5 16 13.2 13.2Z"/></svg></span>
             <div className="tara-brand-copy">
               <h1 className="text-base sm:text-lg font-serif tracking-tight text-white">TARA</h1>
-              <small>DECISION ENGINE · V14.8.5</small>
+              <small>DECISION ENGINE · V14.8.6</small>
             </div>
             {/* V13.4.299: was a green-filled, green-bordered chip with a pulsing
                 green dot. The build number is not an outcome, so under the
