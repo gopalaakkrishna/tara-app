@@ -5692,8 +5692,8 @@ const evaluateTradeTimingV1=(inputs)=>{
 const BASELINE_VERSION='2026.09.11-v13.4.349-real-gates-in-runentry';
 // Production build marker — bump this on every shipped code change. This is the
 // version shown in the UI, crash reports, peer-build checks, and new trade rows.
-const TARA_BUILD_VERSION='2026.12.30-v14.8.3-weather-ensemble';
-const TARA_VERSION_DISPLAY='TARA 14.8.3';
+const TARA_BUILD_VERSION='2026.12.30-v14.8.4-cleanup';
+const TARA_VERSION_DISPLAY='TARA 14.8.4';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // V10.4.0 — CALIBRATION TABLES (regime × direction × conviction-band)
@@ -25741,12 +25741,12 @@ function TaraMemoryModal({taraCallLog,onClose,useLocalTime,timeFormat,onEditEntr
 // ── V111: ProjectionsCard with clickable timeframe tabs ──
 // V4.2: Now also renders Tara's Call at the top of the column.
 function ProjectionsCard({analysis,mobileTab,taraCall,taraScorecards,taraCallLog,windowType,timeState,taraLearnings,onSoftHint,onHardForce,kalshiYesPrice,useLocalTime,timeFormat,onEditEntry,onDeleteEntry,convictionTrajectory,todayData,movementRisk,bestWindowsToday,handleManualSync,userPosition,tapeWindows,whaleLog,orderBook,targetMargin,reversalRisk,lockedSnapshotDir,lockedSnapshot,onHourlyLock,hourlyContext}){
-  const[activeTimeframe,setActiveTimeframe]=React.useState('5m');
+  const[activeTimeframe,setActiveTimeframe]=React.useState('15m');
   const projections=analysis?.projections||[];
   const proj=projections.find(p=>p.id===activeTimeframe)||projections[0];
   const currentPrice=analysis?.currentPrice||proj?.price||0;
   const conf=proj?Number(proj.conf||0):0;
-  const tabs=[{id:'5m',label:'5 MIN'},{id:'15m',label:'15 MIN'},{id:'1h',label:'1 HOUR'}];
+  const tabs=[{id:'15m',label:'15 MIN'},{id:'1h',label:'1 HOUR'}];
 
   return(
     <div className={'bg-[#0A0A0E] p-3 sm:p-4 rounded-[10px] border border-[#1B1B22] flex flex-col relative min-w-0 '}>
@@ -42561,7 +42561,6 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
       const t15=genTimeline(15,6,fgt1m,fgt1mHorizonMin,fgt3m,fgt3mHorizonMin,posterior);
       const t60=genTimeline(60,3,fgt3m,fgt3mHorizonMin,fgt5m,fgt5mHorizonMin,Math.max(40,posterior-15));
       const projections=[
-        {id:'5m',time:'5 MIN',price:t5[0]?.price||currentPrice,conf:Math.min(95,posterior+5),timeline:t5,fgtSrc:fgt1m?.valid?'1m HPotter':'linear'},
         {id:'15m',time:'15 MIN',price:t15[0]?.price||currentPrice,conf:posterior,timeline:t15,fgtSrc:fgt1m?.valid?'1m HPotter→3m':'linear'},
         {id:'1h',time:'1 HOUR',price:t60[0]?.price||currentPrice,conf:Math.max(40,posterior-15),timeline:t60,fgtSrc:fgt3m?.valid?'3m HPotter':'linear'},
       ];
@@ -51029,7 +51028,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
             <span className="tara-brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 1.5 18.8 13.2 30.5 16 18.8 18.8 16 30.5 13.2 18.8 1.5 16 13.2 13.2Z"/></svg></span>
             <div className="tara-brand-copy">
               <h1 className="text-base sm:text-lg font-serif tracking-tight text-white">TARA</h1>
-              <small>DECISION ENGINE · V14.8.3</small>
+              <small>DECISION ENGINE · V14.8.4</small>
             </div>
             {/* V13.4.299: was a green-filled, green-bordered chip with a pulsing
                 green dot. The build number is not an outcome, so under the
