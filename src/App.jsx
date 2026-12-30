@@ -5691,8 +5691,8 @@ const evaluateTradeTimingV1=(inputs)=>{
 const BASELINE_VERSION='2026.09.11-v13.4.349-real-gates-in-runentry';
 // Production build marker — bump this on every shipped code change. This is the
 // version shown in the UI, crash reports, peer-build checks, and new trade rows.
-const TARA_BUILD_VERSION='2026.12.30-v14.8.1-hourly-vol-telemetry';
-const TARA_VERSION_DISPLAY='TARA 14.8.1';
+const TARA_BUILD_VERSION='2026.12.30-v14.8.2-btc15m-edge-diagnostics';
+const TARA_VERSION_DISPLAY='TARA 14.8.2';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // V10.4.0 — CALIBRATION TABLES (regime × direction × conviction-band)
@@ -51026,7 +51026,7 @@ if(typeof _src.parseTradeId==='function'){const _newId=_src.parseTradeId(d);if(_
             <span className="tara-brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 1.5 18.8 13.2 30.5 16 18.8 18.8 16 30.5 13.2 18.8 1.5 16 13.2 13.2Z"/></svg></span>
             <div className="tara-brand-copy">
               <h1 className="text-base sm:text-lg font-serif tracking-tight text-white">TARA</h1>
-              <small>DECISION ENGINE · V14.8.1</small>
+              <small>DECISION ENGINE · V14.8.2</small>
             </div>
             {/* V13.4.299: was a green-filled, green-bordered chip with a pulsing
                 green dot. The build number is not an outcome, so under the
@@ -52461,7 +52461,7 @@ const _active=currentAsset===k&&!showSports&&!showWeather&&!showBrain&&!analytic
           {/* V13.4.294: News + Live Feeds, relocated here from column 2. */}
           <div className={'tara-news-stack bg-[#0A0A0E] p-3 sm:p-4 rounded-[10px] border border-[#1B1B22] flex flex-col gap-3 relative min-w-0'}>
             <T2Stamp code="FEED · 016"/>
-            <MarketIntelligencePanel calendar={economicCalendar} derivatives={bloomberg} reference={brtiApprox} quote={_kalshiQuote} spotSource={lastPriceSourceRef.current}/>
+            <MarketIntelligencePanel calendar={economicCalendar} derivatives={bloomberg} reference={brtiApprox} quote={_kalshiQuote} spotSource={lastPriceSourceRef.current} probabilityUp={analysis?.rawProbAbove??null} direction={taraCall?.call==='UP'||taraCall?.call==='DOWN'?taraCall.call:null} volInfo={_hourlyVol}/>
             <NewsFeedCard timeFormat={timeFormat} pushToast={pushToast} calendar={economicCalendar}/>
             <div className="pt-3" style={{borderTop:'1px solid '+T2_GOLD_GLOW}}>
               <LiveFeedsCard tapeRef={tapeRef} bloomberg={bloomberg} whaleLog={whaleLog} timeFormat={timeFormat}/>
